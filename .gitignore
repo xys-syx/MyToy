@@ -1,0 +1,12 @@
+# Bazel
+bazel-*
+.bazelrc.user
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Compilation databases
+compile_commands.json

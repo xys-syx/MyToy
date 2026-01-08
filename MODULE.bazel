@@ -1,0 +1,70 @@
+###############################################################################
+# Bazel now uses Bzlmod by default to manage external dependencies.
+# Please consider migrating your external dependencies from WORKSPACE to MODULE.bazel.
+#
+# For more details, please check https://github.com/bazelbuild/bazel/issues/18958
+###############################################################################
+
+module(
+    name = "my_toy",
+    version = "1.0.0",
+    repo_name = "my_toy",
+)
+
+# Dependencies available in BCR
+bazel_dep(name = "bazel_skylib", version = "1.7.1")
+bazel_dep(name = "rules_python", version = "1.2.0")
+bazel_dep(name = "platforms", version = "0.0.11")
+bazel_dep(name = "rules_cc", version = "0.1.1")
+bazel_dep(name = "zlib-ng", version = "2.0.7")
+
+# Hedron's Compile Commands Extractor for Bazel
+# https://github.com/hedronvision/bazel-compile-commands-extractor
+bazel_dep(name = "hedron_compile_commands", dev_dependency = True)
+git_override(
+    module_name = "hedron_compile_commands",
+    remote = "https://github.com/hedronvision/bazel-compile-commands-extractor.git",
+    commit = "0e990032f3c5a866e72615cf67e5ce22186dcb97",
+)
+
+# Use module extensions for LLVM and other dependencies that aren't in BCR
+my_toy_deps = use_extension("//:extensions.bzl", "my_toy_deps")
+use_repo(my_toy_deps,
+    "llvm-raw",
+    "llvm_zstd",
+    "llvm_zlib"
+)
+
+# The subset of LLVM backend targets that should be compiled
+_LLVM_TARGETS = [
+    "X86",
+    # The bazel dependency graph for mlir-opt fails to load (at the analysis
+    # step) without the NVPTX target in this list, because mlir/test:TestGPU
+    # depends on the //llvm:NVPTXCodeGen target, which is not defined unless this
+    # is included.
+    "NVPTX",
+    # AMD GPU support (ROCm/HIP)
+    "AMDGPU",
+    # Needed for Apple M1 targets
+    "AArch64",
+]
+
+# Configure LLVM project using use_repo_rule
+llvm_configure = use_repo_rule("@llvm-raw//utils/bazel:configure.bzl", "llvm_configure")
+llvm_configure(
+    name = "llvm-project",
+    targets = _LLVM_TARGETS,
+)
+
+# Configure Python dependencies
+python = use_extension("@rules_python//python/extensions:python.bzl", "python")
+python.toolchain(python_version = "3.13")
+use_repo(python, "python_3_13")
+
+pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")
+pip.parse(
+    hub_name = "my_toy_pip_deps",
+    python_version = "3.13",
+    requirements_lock = "//:requirements.txt",
+)
+use_repo(pip, "my_toy_pip_deps")
